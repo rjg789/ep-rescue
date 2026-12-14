@@ -458,7 +458,9 @@ function draw(simT){
     const status = dtw < -240 ? 'CLOSED' : dtw <= 240 ? 'OPEN' : 'CLOSING';
     const cy0 = (ix-20 < 250) ? VH-80 : 10;   // narrow screens: clock goes bottom-left so it doesn't cover the zoom box
     ctx.fillStyle='rgba(2,4,10,.8)'; ctx.fillRect(10,cy0,250,50);
-    ctx.fillStyle='#dbe5f7'; ctx.font='bold 16px Consolas,monospace'; ctx.fillText('MISSION T+ '+fmtClock(simT), 20, cy0+21);
+    // Students don't see the clock (it would reveal the true opening time); Mission Control does.
+    ctx.fillStyle='#dbe5f7'; ctx.font='bold 16px Consolas,monospace';
+    ctx.fillText(MODE==='mc' ? 'MISSION T+ '+fmtClock(simT) : 'MISSION CLOCK: OFFLINE', 20, cy0+21);
     ctx.fillStyle= status==='OPEN' ? '#4dffa0' : '#8a9bbb'; ctx.font='13px Consolas,monospace'; ctx.fillText('WORMHOLE: '+status, 20, cy0+41);
   }
 }
@@ -601,25 +603,65 @@ function animate(Tend, ms, done){
   anim=requestAnimationFrame(step);
 }
 
+/* Error budget: splits the real miss into the separate sources of error.
+   aim       = how far from the centre the team's OWN simulation ended
+   numerical = their method + Δt vs the exact flight (same masses, same time)
+   mass      = their star masses vs the true ones
+   timing    = their planned opening time vs the true one (exact flight at both times) */
+function errorBudget(I, pred){
+  const Tt=trueOpenTime(SC), Tp=I.T*60;
+  const base={v0:I.v0, thetaDeg:I.th, stars:SC.stars, maxPts:2, crashStars:[]};
+  const exactAtTheirT = integrate({...base, T:Tp, dt:1, method:'rk4'});
+  const theirsTrueMass= integrate({...base, T:Tp, dt:I.dt, method:I.method});
+  const exactAtOpen   = integrate({...base, T:Tt, dt:1, method:'rk4'});
+  const d=(a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+  return { aim:pred.miss, numerical:d(theirsTrueMass,exactAtTheirT), mass:d(pred,theirsTrueMass),
+           timing:d(exactAtTheirT,exactAtOpen), dtOpen:Tt-Tp };
+}
+function budgetHtml(I, b){
+  const R=CONFIG.targetRadius;
+  const late = b.dtOpen>0 ? 'later' : 'earlier';
+  const rows=[
+    ['Aim', b.aim, 'distance from the centre in your own simulation'],
+    ['Numerical error', b.numerical, `${METHODS[I.method].name}, Δt = ${sci(I.dt,3)} s, compared with the exact flight`],
+    ['Star masses', b.mass, 'your gravity model compared with the real stars'],
+    // Timing size is deliberately NOT shown: with the ship's speed it would give away the true opening time.
+    ['Timing', null, b.timing<=0.1*R ? 'your opening time was close enough' : `the wormhole opened ${late} than you planned`],
+  ];
+  const tr=rows.map(([k,v,n])=>`<tr><td class="l">${k}</td><td>${v==null?'CLASSIFIED':sci(v,2)+' m'}</td><td class="l" style="color:var(--dim);white-space:normal">${n}</td></tr>`).join('');
+  return `<table style="margin:8px 0 4px"><tr><th class="l">ERROR BUDGET</th><th>size</th><th class="l"></th></tr>${tr}</table>
+    <span style="color:var(--dim);font-size:13px">Together these errors explain your real distance. Target zone radius: ${sci(R)} m.</span>`;
+}
+// Every error source big enough to matter gets its own advice line (largest first).
+function causes(I, b){
+  const R=CONFIG.targetRadius, out=[];
+  if(b.numerical>0.1*R) out.push([b.numerical, `<b>Numerical model:</b> your simulation predicted something the real ship didn't do. How could you have tested your simulation's accuracy before launching?`]);
+  if(b.mass>0.1*R) out.push([b.mass, `<b>Gravity model:</b> the star masses you used don't match the real stars.`]);
+  if(b.timing>0.1*R)
+    out.push([b.timing, `<b>Timing:</b> you planned for T = ${I.T} min, but the wormhole opened ${b.dtOpen>0?'later':'earlier'} than that. `+
+      `Near the wormhole your ship covers thousands of kilometres every second, so even a few seconds matter. Recheck your time-dilation calculation and don't round too early.`]);
+  if(b.aim>0.5*R || !out.length) out.push([b.aim, `<b>Aim:</b> your own simulation had you ${sci(b.aim,2)} m from the centre. Aim for the middle of the target, so small errors elsewhere don't push you out.`]);
+  return out.sort((x,y)=>y[0]-x[0]).map(x=>x[1]).join('<br>');
+}
+
 function showResult(I, res){
   const R=CONFIG.targetRadius, Tt=trueOpenTime(SC), pred=lastSim.res;
-  const predOn = !pred.crashed && !pred.blown && pred.miss<=R;
+  const predOk = !pred.crashed && !pred.blown;
   const win = !res.crashed && res.miss<=R;
+  const b = predOk ? errorBudget(I, pred) : null;
   let html;
   if(win){
     html=`<div class="result win"><div class="big" style="color:var(--green)">✔ WORMHOLE TRANSIT SUCCESSFUL</div>
       When the wormhole opened you were <b>${sci(res.miss,3)} m</b> from its centre (limit ${sci(R)} m).<br>
-      Crew of <b>${escapeHtml(team)}</b>: you're going home. Report your launch numbers to Mission Control.</div>`;
+      Crew of <b>${escapeHtml(team)}</b>: you're going home. Report your launch numbers to Mission Control.
+      ${b?`<details style="margin-top:6px"><summary>Show error budget</summary>${budgetHtml(I,b)}</details>`:''}</div>`;
   } else {
     const why=[];
     if(res.crashed) why.push(`Your ship crashed into <b>Star ${res.crashed.label}</b> at T+ ${fmtClock(res.crashed.t)}.`);
-    else why.push(`When the wormhole opened (T+ ${fmtClock(Tt)}) you were <b>${sci(res.miss,3)} m</b> from it (limit ${sci(R)} m).`);
-    if(Math.abs(I.T*60-Tt)>60) why.push(`Your planned opening time was off by <b>${Math.abs(I.T-Tt/60).toFixed(1)} minutes</b>. Check your time-dilation calculation.`);
-    const massOff = Math.abs(I.mA-SC.stars[0].m)>0.02*SC.stars[0].m || Math.abs(I.mB-SC.stars[1].m)>0.02*SC.stars[1].m;
-    if(massOff) why.push('Your gravity model used the wrong star masses, so your simulation was not describing reality.');
-    if(predOn && Math.abs(I.T*60-Tt)<=60 && !massOff)
-      why.push(`Your simulation predicted success, but the real flight missed. <b>Your numerical model was not accurate enough.</b> How could you have tested your simulation's accuracy before launching?`);
-    if(!predOn) why.push('Your own simulation did not put you on target before launch.');
+    else why.push(`When the wormhole opened you were <b>${sci(res.miss,3)} m</b> from it (limit ${sci(R)} m).`);
+    if(!predOk) why.push('Your own simulation did not reach the wormhole before launch (it crashed or blew up).');
+    else if(!res.crashed){ why.push(causes(I,b)); why.push(budgetHtml(I,b)); }
+    else if(pred.miss<=R) why.push('Your simulation said you would make it, but the real ship hit a star. Your simulation was not describing the real flight accurately enough.');
     html=`<div class="result lose"><div class="big" style="color:var(--red)">✘ MISSION FAILURE</div>${why.join('<br>')}
       <br><span style="color:var(--dim)">Dashed amber = your simulation · solid cyan = the real flight.</span></div>`;
   }
