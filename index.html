@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EP Rescue Mission · Navigation Console</title>
+<style>
+  :root{
+    --bg:#04060c; --panel:#0a1120; --panel2:#0d1628; --line:#1e2c48; --text:#dbe5f7; --dim:#8a9bbb;
+    --cyan:#3fe0ff; --amber:#ffb84d; --green:#4dffa0; --red:#ff6070; --star:#ffd66b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:radial-gradient(ellipse at 50% -10%,#0f1b3d 0%,#04060c 55%);color:var(--text);
+       font-family:Consolas,"Cascadia Mono",Menlo,"Courier New",monospace;font-size:15px;min-height:100vh}
+  .hidden{display:none!important}
+  button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--cyan);background:#0c2a3a;color:var(--cyan);
+         padding:9px 14px;letter-spacing:.06em;font-weight:bold}
+  button:hover:not(:disabled){background:#12405a}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.launch{border-color:var(--amber);background:#3a2408;color:var(--amber)}
+  button.launch:hover:not(:disabled){background:#5a380c}
+  button.small{padding:4px 8px;font-size:12px}
+  input,select{font:inherit;background:#050a14;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px 8px;width:100%}
+  @media (max-width:1050px){ input,select{font-size:16px} } /* 16px stops iPhones zooming in on tap */
+  input:focus,select:focus{outline:2px solid var(--cyan);outline-offset:1px}
+  label{display:block;color:var(--dim);font-size:13px;margin:8px 0 3px}
+  .unit{color:var(--dim);font-size:12px}
+
+  /* ---------- lock screen ---------- */
+  #lock{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+  .lockbox{width:min(460px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:28px;
+           box-shadow:0 0 40px rgba(63,224,255,.12)}
+  .title{font-size:24px;letter-spacing:.18em;color:var(--cyan);text-align:center}
+  .sub{font-size:12px;letter-spacing:.2em;color:var(--dim);text-align:center;margin:6px 0 18px}
+  #authBtn{width:100%;margin-top:16px}
+  #authMsg{min-height:22px;margin-top:12px;text-align:center;font-weight:bold}
+  .fine{color:var(--dim);font-size:12px;text-align:center;margin-top:6px}
+
+  /* ---------- console ---------- */
+  header{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);
+         background:rgba(5,10,20,.8);flex-wrap:wrap;gap:8px}
+  header .h1{color:var(--cyan);letter-spacing:.15em;font-weight:bold}
+  header .meta{color:var(--dim);font-size:13px}
+  header .meta b{color:var(--text)}
+  .grid{display:grid;grid-template-columns:370px 1fr;gap:14px;padding:14px}
+  @media (max-width:1050px){.grid{grid-template-columns:1fr}}
+  aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;align-self:start}
+  .sec{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+  .sec:first-child{border-top:none;margin-top:0;padding-top:0}
+  .sec h3{margin:0 0 4px;font-size:13px;letter-spacing:.14em;color:var(--cyan)}
+  .brief{font-size:13px;color:var(--dim);line-height:1.45}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .methods label.m{display:flex;gap:8px;align-items:flex-start;color:var(--text);font-size:14px;margin:6px 0;cursor:pointer}
+  .methods input{width:auto;margin-top:3px}
+  .methods .c{color:var(--dim);font-size:12px}
+  details{margin-top:6px;font-size:13px}
+  summary{cursor:pointer;color:var(--cyan)}
+  pre.eq{background:#050a14;border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0 0;white-space:pre-wrap;color:var(--amber);font-size:13px}
+  .meter{height:10px;background:#050a14;border:1px solid var(--line);border-radius:5px;overflow:hidden;margin-top:6px}
+  .meter>div{height:100%;background:var(--green);width:0%}
+  .meter.warn>div{background:var(--amber)} .meter.over>div{background:var(--red)}
+  #budgetText{font-size:12px;color:var(--dim);margin-top:4px;line-height:1.4}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  main{min-width:0}
+  .canvaswrap{position:relative;background:#02040a;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  canvas{display:block;width:100%}
+  #readout{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;
+           min-height:70px;line-height:1.5}
+  #readout .ok{color:var(--green);font-weight:bold} #readout .bad{color:var(--red);font-weight:bold}
+  #readout .warn{color:var(--amber);font-weight:bold}
+  .result{border-radius:10px;padding:14px;margin-top:4px}
+  .result.win{background:rgba(77,255,160,.08);border:1px solid var(--green)}
+  .result.lose{background:rgba(255,96,112,.08);border:1px solid var(--red)}
+  .result .big{font-size:20px;letter-spacing:.08em;font-weight:bold}
+  .logwrap{margin:0 14px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;overflow-x:auto}
+  .logwrap h3{margin:0 0 6px;font-size:13px;letter-spacing:.14em;color:var(--cyan)}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th{color:var(--dim);font-weight:normal}
+  td.l,th.l{text-align:left}
+  tr.launchrow td{color:var(--amber)}
+  .mcrow{display:grid;grid-template-columns:1.3fr 1fr .8fr auto;gap:6px;margin:5px 0;align-items:center}
+  .mcrow input{padding:5px 6px;font-size:13px}
+  .key{font-size:13px;color:var(--amber);line-height:1.5}
+  #dlg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:10;padding:20px}
+  .dlgbox{width:min(440px,100%);background:var(--panel);border:1px solid var(--amber);border-radius:12px;padding:22px;
+          line-height:1.5;box-shadow:0 0 40px rgba(255,184,77,.2)}
+</style>
+</head>
+<body>
+
+<!-- ======================= LOCK SCREEN ======================= -->
+<div id="lock">
+  <div class="lockbox">
+    <div class="title">EP RESCUE MISSION</div>
+    <div class="sub">NAVIGATION CONSOLE · ACCESS RESTRICTED</div>
+    <label for="team">Team callsign</label>
+    <input id="team" maxlength="24" autocomplete="off" placeholder="e.g. Team Photon">
+    <label for="code">Launch authorization code</label>
+    <input id="code" autocomplete="off" placeholder="from the mothership transmission">
+    <button id="authBtn">AUTHORIZE</button>
+    <div id="authMsg" role="alert"></div>
+    <div class="fine">Navigation is locked until you enter the code sent by the mothership.</div>
+  </div>
+</div>
+
+<!-- ======================= CONSOLE ======================= -->
+<div id="console" class="hidden">
+  <header>
+    <span class="h1" id="hdrTitle">NAVIGATION CONSOLE</span>
+    <span class="meta">CALLSIGN <b id="hdrTeam">-</b> &nbsp;·&nbsp; MISSION PROFILE <b id="hdrProfile">-</b><span id="hdrLaunchWrap"> &nbsp;·&nbsp; LAUNCHES <b id="hdrLaunches">0</b></span></span>
+  </header>
+
+  <div class="grid">
+    <!-- ---------- student panel ---------- -->
+    <aside id="studentPanel">
+      <div class="sec">
+        <h3>MISSION</h3>
+        <div class="brief">Your ship starts 4.0 × 10¹⁰ m from the wormhole (at the origin). Be <b>within
+          3.0 × 10⁸ m of it at the moment it opens</b>. Two stars will bend your path.<br>
+          Plan with <b>RUN SIMULATION</b> as often as you like. <b>LAUNCH</b> is the real flight.</div>
+      </div>
+
+      <div class="sec">
+        <h3>FLIGHT PLAN</h3>
+        <label for="T">Wormhole opening time, in YOUR frame <span class="unit">(minutes)</span></label>
+        <input id="T" inputmode="decimal" placeholder="from your time-dilation calculation">
+        <div class="row2">
+          <div><label for="v0">Launch speed v₀ <span class="unit">(m/s)</span></label>
+            <input id="v0" class="num" placeholder="e.g. 4.0e6"></div>
+          <div><label for="theta">Launch angle θ <span class="unit">(°)</span></label>
+            <input id="theta" class="num" placeholder="0 = toward wormhole"></div>
+        </div>
+        <div class="brief" style="margin-top:4px">θ = 0° points straight at the wormhole; positive θ aims up, negative aims down.</div>
+      </div>
+
+      <div class="sec">
+        <h3>GRAVITY MODEL</h3>
+        <div class="row2">
+          <div><label for="mA">Star A mass <span class="unit">(kg)</span></label><input id="mA" class="num"></div>
+          <div><label for="mB">Star B mass <span class="unit">(kg)</span></label><input id="mB" class="num"></div>
+        </div>
+      </div>
+
+      <div class="sec methods">
+        <h3>NUMERICAL METHOD</h3>
+        <label class="m"><input type="radio" name="method" value="euler"><span>Euler<br><span class="c">1 gravity calculation per step</span></span></label>
+        <label class="m"><input type="radio" name="method" value="ec"><span>Euler-Cromer<br><span class="c">1 gravity calculation per step</span></span></label>
+        <label class="m"><input type="radio" name="method" value="rk4"><span>Runge-Kutta 4 (RK4)<br><span class="c">4 gravity calculations per step</span></span></label>
+        <details><summary>Show the update rule for this method</summary><pre class="eq" id="eqBox">Choose a method.</pre></details>
+        <label for="dt">Time step Δt <span class="unit">(seconds of flight per step)</span></label>
+        <input id="dt" inputmode="decimal" placeholder="e.g. 60">
+        <div class="meter" id="meter"><div></div></div>
+        <div id="budgetText">Flight computer budget: 25,000 gravity calculations.</div>
+      </div>
+
+      <div class="btns">
+        <button id="simBtn">RUN SIMULATION</button>
+        <button id="launchBtn" class="launch" disabled>LAUNCH ▶</button>
+      </div>
+    </aside>
+
+    <!-- ---------- mission control panel (instructor) ---------- -->
+    <aside id="mcPanel" class="hidden">
+      <div class="sec">
+        <h3>MISSION CONTROL</h3>
+        <div class="brief">Enter each team's launch speed and angle, then LAUNCH ALL to replay every real flight together.
+          Rows are saved in this browser.</div>
+        <div class="key" id="mcKey"></div>
+      </div>
+      <div class="sec">
+        <div class="mcrow" style="color:var(--dim);font-size:12px"><span>Team</span><span>v₀ (m/s)</span><span>θ (°)</span><span></span></div>
+        <div id="mcRows"></div>
+        <div class="btns">
+          <button id="mcAdd" class="small">+ ADD TEAM</button>
+          <button id="mcKeyRow" class="small">+ ANSWER-KEY ROW</button>
+        </div>
+        <div class="btns">
+          <button id="mcClear" class="small">CLEAR ALL</button>
+          <button id="mcLaunch" class="launch">LAUNCH ALL ▶</button>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="canvaswrap"><canvas id="cv" aria-label="Map of the ship, stars and wormhole"></canvas></div>
+      <div id="readout" aria-live="polite">Enter your flight plan, choose a numerical method and time step, then RUN SIMULATION.</div>
+    </main>
+  </div>
+
+  <div class="logwrap" id="logWrap">
+    <h3>FLIGHT COMPUTER LOG</h3>
+    <table>
+      <thead><tr><th>#</th><th class="l">Type</th><th class="l">Method</th><th>Δt (s)</th><th>Gravity calcs</th>
+        <th>v₀ (m/s)</th><th>θ (°)</th><th>T (min)</th><th>Distance at T (m)</th><th class="l">Result</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ======================= CONFIRM DIALOG ======================= -->
+<div id="dlg" class="hidden" role="dialog" aria-modal="true" aria-labelledby="dlgText">
+  <div class="dlgbox">
+    <div id="dlgText"></div>
+    <div class="btns"><button id="dlgCancel">CANCEL</button><button id="dlgOk" class="launch">OK</button></div>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   INSTRUCTOR CONFIGURATION
+   ---------------------------------------------------------------------
+   Each scenario is unlocked by an authorization code. Codes are stored
+   only as a hash. To make a new code: open this page, press F12, and type
+   navHash('1234') in the Console, then paste the result as codeHash.
+   Mission Control for a scenario: enter "MC" followed by its code
+   (e.g. MC4721) on the lock screen.
+
+   The wormhole opens at  countdownMin / sqrt(1 - vOverC^2)  minutes in
+   the ship frame (the students' time-dilation answer).
+   ===================================================================== */
+const CONFIG = {
+  budgetEvals : 25000,     // gravity calculations allowed per simulation
+  msPerEval   : 12,        // story: ms per calculation on the damaged flight computer
+  targetRadius: 3.0e8,     // m, success if this close to the wormhole when it opens
+  starRadius  : 1.0e9,     // m, crash radius of each star
+  start       : [-4.0e10, 0],
+  wormhole    : [0, 0],
+  scenarios   : [
+    { profile:'WED-16', codeHash:'c03a98e1', vOverC:0.62, countdownMin:104, massesGiven:true,
+      stars:[{label:'A', m:3.0e33, x:-2.0e10, y: 0.1e10}, {label:'B', m:8.0e32, x:-0.8e10, y:-0.7e10}] },
+    { profile:'THU-17', codeHash:'7f4b638c', vOverC:0.68, countdownMin:92,  massesGiven:true,
+      stars:[{label:'A', m:2.6e33, x:-2.0e10, y:-0.1e10}, {label:'B', m:9.0e32, x:-0.8e10, y: 0.7e10}] },
+    { profile:'FRI-18', codeHash:'83a875cc', vOverC:0.58, countdownMin:110, massesGiven:true,
+      stars:[{label:'A', m:2.5e33, x:-2.4e10, y: 0.2e10}, {label:'B', m:1.2e33, x:-1.0e10, y:-0.5e10}] },
+    { profile:'DEMO',   codeHash:'98b74836', vOverC:0.60, countdownMin:97,  massesGiven:true,
+      stars:[{label:'A', m:9.0e32, x:-3.0e10, y: 0.8e10}, {label:'B', m:5.0e32, x:-1.5e10, y:-1.0e10}] },
+  ]
+};
+/* ===================================================================== */
+
+const G = 6.674e-11;
+const $ = id => document.getElementById(id);
+const METHODS = {
+  euler:{name:'Euler', k:1, eq:
+`a      = gravity at rₙ
+rₙ₊₁   = rₙ + vₙ · Δt
+vₙ₊₁   = vₙ + a · Δt
+(position moves with the OLD velocity)`},
+  ec:{name:'Euler-Cromer', k:1, eq:
+`a      = gravity at rₙ
+vₙ₊₁   = vₙ + a · Δt
+rₙ₊₁   = rₙ + vₙ₊₁ · Δt
+(position moves with the NEW velocity)`},
+  rk4:{name:'RK4', k:4, eq:
+`k₁ = slope at the start of the step
+k₂ = slope at the midpoint, using k₁
+k₃ = slope at the midpoint, using k₂
+k₄ = slope at the end, using k₃
+step = Δt · (k₁ + 2k₂ + 2k₃ + k₄) / 6
+(4 gravity calculations, then a weighted average)`}
+};
+
+// Phone keyboards: v0, theta and masses need "-" and "e", which numeric keypads lack, so use the
+// full keyboard but turn off autocorrect/capitalisation. T and dt keep the decimal keypad.
+document.querySelectorAll('input.num, #team, #code').forEach(el=>{ el.setAttribute('autocapitalize','off'); el.setAttribute('autocorrect','off'); el.setAttribute('spellcheck','false'); });
+
+function normCode(s){ return String(s).toUpperCase().replace(/[^A-Z0-9]/g,''); }
+function navHash(s){ let h=0x811c9dc5; for(const ch of normCode(s)){ h^=ch.charCodeAt(0); h=Math.imul(h,0x01000193)>>>0; } return h.toString(16).padStart(8,'0'); }
+window.navHash = navHash;
+
+function parseNum(s){
+  if(s==null) return NaN;
+  let t = String(s).trim().replace(/\s+/g,'').replace(/,/g,'').replace(/−/g,'-');
+  t = t.replace(/(?:[x×*])10\^?/i,'e').replace(/e\+/i,'e');
+  if(!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;
+  return Number(t);
+}
+const SUP = {'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+function sci(x, d=2){
+  if(!isFinite(x)) return '∞';
+  if(x===0) return '0';
+  const e = Math.floor(Math.log10(Math.abs(x)));
+  if(e>=-2 && e<4){ const s=x.toFixed(Math.max(0,d-e)); return s.includes('.') ? s.replace(/\.?0+$/,'') : s; }
+  let m = x/Math.pow(10,e);
+  let ms = m.toFixed(d-1);
+  if(Math.abs(parseFloat(ms))>=10){ ms=(m/10).toFixed(d-1); return ms+' × 10'+String(e+1).split('').map(c=>SUP[c]).join(''); }
+  return ms+' × 10'+String(e).split('').map(c=>SUP[c]).join('');
+}
+function fmtClock(s){ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`; }
+const trueOpenTime = sc => sc.countdownMin*60/Math.sqrt(1-sc.vOverC*sc.vOverC);
+
+/* --------------------------- physics --------------------------- */
+function integrate(o){
+  // o: {stars:[{m,x,y}], v0, thetaDeg, T, dt, method, maxPts, crashStars}
+  const st = o.stars.filter(s=>s.m>0);
+  const acc = (x,y,a)=>{ let ax=0, ay=0;
+    for(const s of st){ const dx=x-s.x, dy=y-s.y; let d=Math.hypot(dx,dy); if(d<1e7) d=1e7; const f=-G*s.m/(d*d*d); ax+=f*dx; ay+=f*dy; }
+    a[0]=ax; a[1]=ay; };
+  const a=[0,0];
+  let x=CONFIG.start[0], y=CONFIG.start[1];
+  const th=o.thetaDeg*Math.PI/180; let vx=o.v0*Math.cos(th), vy=o.v0*Math.sin(th);
+  const nSteps = Math.ceil(o.T/o.dt - 1e-9);
+  const rec = Math.max(1, Math.ceil(nSteps/(o.maxPts||3000)));
+  const pts=[[x,y,0]];
+  let t=0, evals=0, crashed=null, blown=false;
+  for(let i=0;i<nSteps;i++){
+    const h=Math.min(o.dt, o.T-t); if(h<=0) break;
+    if(o.method==='euler'){ acc(x,y,a); evals++; const nx=x+vx*h, ny=y+vy*h; vx+=a[0]*h; vy+=a[1]*h; x=nx; y=ny; }
+    else if(o.method==='ec'){ acc(x,y,a); evals++; vx+=a[0]*h; vy+=a[1]*h; x+=vx*h; y+=vy*h; }
+    else {
+      acc(x,y,a); const k1vx=a[0],k1vy=a[1],k1x=vx,k1y=vy;
+      acc(x+k1x*h/2,y+k1y*h/2,a); const k2vx=a[0],k2vy=a[1],k2x=vx+k1vx*h/2,k2y=vy+k1vy*h/2;
+      acc(x+k2x*h/2,y+k2y*h/2,a); const k3vx=a[0],k3vy=a[1],k3x=vx+k2vx*h/2,k3y=vy+k2vy*h/2;
+      acc(x+k3x*h,y+k3y*h,a);     const k4vx=a[0],k4vy=a[1],k4x=vx+k3vx*h,k4y=vy+k3vy*h;
+      x+=h/6*(k1x+2*k2x+2*k3x+k4x); y+=h/6*(k1y+2*k2y+2*k3y+k4y);
+      vx+=h/6*(k1vx+2*k2vx+2*k3vx+k4vx); vy+=h/6*(k1vy+2*k2vy+2*k3vy+k4vy); evals+=4;
+    }
+    t+=h;
+    for(const s of (o.crashStars||[])) if(Math.hypot(x-s.x,y-s.y)<CONFIG.starRadius){ crashed={label:s.label,t}; break; }
+    if(!isFinite(x)||!isFinite(y)||Math.hypot(x,y)>1e13) blown=true;
+    if(i%rec===rec-1 || crashed || blown || i===nSteps-1) pts.push([x,y,t]);
+    if(crashed||blown) break;
+  }
+  const W=CONFIG.wormhole;
+  return {pts, x, y, t, evals, crashed, blown, miss:Math.hypot(x-W[0],y-W[1])};
+}
+function realFlight(sc, v0, thetaDeg){
+  return integrate({stars:sc.stars, v0, thetaDeg, T:trueOpenTime(sc), dt:1, method:'rk4', maxPts:4000, crashStars:sc.stars});
+}
+function solveKey(sc){
+  // Newton iteration on (v0, theta) for the instructor's answer key
+  const T=trueOpenTime(sc), sols=[];
+  const f=(v,th)=>{ const r=integrate({stars:sc.stars,v0:v,thetaDeg:th,T,dt:5,method:'rk4',maxPts:2,crashStars:[]}); return [r.x,r.y]; };
+  for(const g of [[4.5e6,-30],[4.5e6,30],[5.5e6,-10],[5.5e6,10]]){
+    let v=g[0], th=g[1], ok=false;
+    for(let it=0;it<15;it++){
+      const F=f(v,th); if(Math.hypot(F[0],F[1])<1e4){ ok=true; break; }
+      const Fv=f(v+100,th), Ft=f(v,th+1e-4);
+      const J=[[(Fv[0]-F[0])/100,(Ft[0]-F[0])/1e-4],[(Fv[1]-F[1])/100,(Ft[1]-F[1])/1e-4]];
+      const det=J[0][0]*J[1][1]-J[0][1]*J[1][0]; if(!isFinite(det)||det===0) break;
+      v -= ( J[1][1]*F[0]-J[0][1]*F[1])/det; th -= (-J[1][0]*F[0]+J[0][0]*F[1])/det;
+      if(!(v>0) || Math.abs(th)>179) break;
+    }
+    if(ok){ const r=realFlight(sc,v,th); if(!r.crashed && r.miss<1e7 && !sols.some(s=>Math.abs(s.th-th)<0.5)) sols.push({v,th}); }
+  }
+  return sols;
+}
+
+/* --------------------------- state --------------------------- */
+let SC=null, MODE='student', team='';
+let lastSim=null, history=[], runs=[], launches=0, anim=null, launchView=null, mcFlights=null;
+
+/* --------------------------- lock screen --------------------------- */
+function authorize(){
+  const raw=normCode($('code').value); let mc=false, code=raw;
+  if(raw.startsWith('MC') && raw.length>2){ mc=true; code=raw.slice(2); }
+  const sc=CONFIG.scenarios.find(s=>s.codeHash===navHash(code));
+  if(!sc){ $('authMsg').style.color='var(--red)'; $('authMsg').textContent='ACCESS DENIED · invalid authorization code'; return; }
+  team = $('team').value.trim() || (mc?'MISSION CONTROL':'UNNAMED CREW');
+  SC=sc; MODE=mc?'mc':'student';
+  $('authMsg').style.color='var(--green)'; $('authMsg').textContent='AUTHORIZED';
+  setTimeout(openConsole, 450);
+}
+$('authBtn').addEventListener('click', authorize);
+$('code').addEventListener('keydown', e=>{ if(e.key==='Enter') authorize(); });
+$('team').addEventListener('keydown', e=>{ if(e.key==='Enter') $('code').focus(); });
+
+function openConsole(){
+  $('lock').classList.add('hidden'); $('console').classList.remove('hidden');
+  $('hdrTeam').textContent=team; $('hdrProfile').textContent=SC.profile;
+  if(MODE==='mc'){
+    $('hdrTitle').textContent='MISSION CONTROL'; $('studentPanel').classList.add('hidden'); $('mcPanel').classList.remove('hidden');
+    $('logWrap').classList.add('hidden'); $('hdrLaunchWrap').classList.add('hidden'); setupMC();
+  } else {
+    if(SC.massesGiven){ $('mA').value=SC.stars[0].m.toExponential(1); $('mB').value=SC.stars[1].m.toExponential(1); }
+    updateBudget();
+  }
+  resize();
+}
+
+/* --------------------------- canvas --------------------------- */
+const cv=$('cv'), ctx=cv.getContext('2d');
+let VW=0, VH=0, DPR=1, TF=null;
+const VIEW={x0:-4.6e10, x1:0.9e10, y0:-2.6e10, y1:2.6e10};
+const bgStars=(()=>{ let s=12345; const r=()=>((s=Math.imul(s,1103515245)+12345>>>0)/4294967296); return Array.from({length:260},()=>[r(),r(),r()]); })();
+function resize(){
+  const w=cv.parentElement.clientWidth; const narrow=w<600;
+  const h=Math.round(narrow ? w*1.05 : Math.min(w*0.78, window.innerHeight*0.72));
+  DPR=window.devicePixelRatio||1; cv.width=w*DPR; cv.height=h*DPR; cv.style.height=h+'px'; VW=w; VH=h;
+  const s=Math.min(w/(VIEW.x1-VIEW.x0), h/(VIEW.y1-VIEW.y0));
+  const cx=(VIEW.x0+VIEW.x1)/2, cy=(VIEW.y0+VIEW.y1)/2;
+  TF={s, X:x=>w/2+(x-cx)*s, Y:y=>h/2-(y-cy)*s};
+  draw();
+}
+window.addEventListener('resize', ()=>{ if(SC) resize(); });
+
+function pathTo(pts, upto, tf){
+  ctx.beginPath(); const n=Math.min(upto, pts.length);
+  for(let i=0;i<n;i++){ const X=tf.X(pts[i][0]), Y=tf.Y(pts[i][1]); if(i===0) ctx.moveTo(X,Y); else ctx.lineTo(X,Y); }
+}
+function idxAt(pts, t){ let lo=0, hi=pts.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(pts[m][2]<=t) lo=m; else hi=m-1; } return lo; }
+function interpAt(pts, t){ const i=idxAt(pts,t); if(i>=pts.length-1) return pts[pts.length-1];
+  const a=pts[i], b=pts[i+1], f=(t-a[2])/((b[2]-a[2])||1); return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, t]; }
+const COLORS=['#3fe0ff','#ff7ad9','#7dff6b','#ffd84d','#b18cff','#ff9a4d','#4dd2a8','#ff5c7a','#9ad0ff','#f2f2f2','#c6ff4d','#ffa3a3'];
+
+function drawScene(tf, simT, isInset){
+  const W=CONFIG.wormhole, Tt=trueOpenTime(SC);
+  // stars
+  for(const s of SC.stars){
+    const X=tf.X(s.x), Y=tf.Y(s.y), r=Math.max(isInset?3:5, CONFIG.starRadius*tf.s);
+    const g=ctx.createRadialGradient(X,Y,0,X,Y,r*5); g.addColorStop(0,'rgba(255,214,107,.55)'); g.addColorStop(1,'rgba(255,214,107,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(X,Y,r*5,0,7); ctx.fill();
+    ctx.fillStyle='#ffd66b'; ctx.beginPath(); ctx.arc(X,Y,r,0,7); ctx.fill();
+    if(!isInset){ ctx.fillStyle='#ffe9b0'; ctx.font='13px Consolas,monospace'; ctx.fillText('STAR '+s.label, X+r+6, Y-r-4); }
+  }
+  // wormhole
+  const open = simT==null ? 0 : Math.exp(-Math.pow((simT-Tt)/240,2));
+  const WX=tf.X(W[0]), WY=tf.Y(W[1]);
+  const rr=Math.max(isInset?0:7, CONFIG.targetRadius*tf.s);
+  if(open>0.01){ const R=rr+40*open*(isInset?0.6:1); const g=ctx.createRadialGradient(WX,WY,0,WX,WY,R*2.2);
+    g.addColorStop(0,`rgba(63,224,255,${0.7*open})`); g.addColorStop(1,'rgba(63,224,255,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(WX,WY,R*2.2,0,7); ctx.fill(); }
+  ctx.strokeStyle='#3fe0ff'; ctx.lineWidth=1.5; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.arc(WX,WY,Math.max(rr,isInset?2:7),0,7); ctx.stroke(); ctx.setLineDash([]);
+  if(!isInset){ ctx.fillStyle='#9eefff'; ctx.font='13px Consolas,monospace'; ctx.fillText('WORMHOLE', WX-34, WY-16); }
+}
+
+function draw(simT){
+  if(!TF) return;
+  ctx.setTransform(DPR,0,0,DPR,0,0); ctx.clearRect(0,0,VW,VH);
+  // background
+  for(const [a,b,c] of bgStars){ ctx.fillStyle=`rgba(200,215,255,${0.15+0.5*c})`; ctx.fillRect(a*VW,b*VH,c>0.9?2:1,c>0.9?2:1); }
+  // grid
+  ctx.strokeStyle='rgba(80,110,170,.18)'; ctx.lineWidth=1; ctx.font='11px Consolas,monospace'; ctx.fillStyle='rgba(140,160,200,.6)';
+  for(let gx=-4e10; gx<=0.5e10; gx+=1e10){ const X=TF.X(gx); ctx.beginPath(); ctx.moveTo(X,0); ctx.lineTo(X,VH); ctx.stroke(); ctx.fillText((gx/1e10).toFixed(0), X+3, VH-6); }
+  for(let gy=-2e10; gy<=2e10; gy+=1e10){ const Y=TF.Y(gy); ctx.beginPath(); ctx.moveTo(0,Y); ctx.lineTo(VW,Y); ctx.stroke(); ctx.fillText((gy/1e10).toFixed(0), 4, Y-3); }
+  ctx.fillText('grid: 1 × 10¹⁰ m', VW-120, VH-20);
+  if(!SC) return;
+  drawScene(TF, simT, false);
+  drawPaths(TF, simT, false);
+  // start marker
+  const SX=TF.X(CONFIG.start[0]), SY=TF.Y(CONFIG.start[1]);
+  ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.arc(SX,SY,4,0,7); ctx.fill();
+  ctx.fillStyle='#cfd8ea'; ctx.font='13px Consolas,monospace'; ctx.fillText('YOUR SHIP', SX-30, SY+22);
+  // inset
+  const S=Math.min(230, Math.max(130, VW*0.32)), ix=VW-S-10, iy=10, half=1.5e9, small=S<200;
+  ctx.fillStyle='rgba(2,4,10,.92)'; ctx.fillRect(ix,iy,S,S); ctx.strokeStyle='#2a3d63'; ctx.strokeRect(ix,iy,S,S);
+  const its=S/(2*half); const ITF={s:its, X:x=>ix+S/2+(x-CONFIG.wormhole[0])*its, Y:y=>iy+S/2-(y-CONFIG.wormhole[1])*its};
+  ctx.save(); ctx.beginPath(); ctx.rect(ix,iy,S,S); ctx.clip();
+  drawScene(ITF, simT, true); drawPaths(ITF, simT, true);
+  ctx.restore();
+  ctx.fillStyle='#8a9bbb'; ctx.font='11px Consolas,monospace'; ctx.fillText(small?'ZOOM ±1.5×10⁹ m':'ZOOM: wormhole ± 1.5 × 10⁹ m', ix+6, iy+S-7);
+  ctx.fillText(small?'circle = target':'dashed circle = target zone', ix+6, iy+14);
+  // clock
+  if(simT!=null){
+    const Tt=trueOpenTime(SC), dtw=simT-Tt;
+    const status = dtw < -240 ? 'CLOSED' : dtw <= 240 ? 'OPEN' : 'CLOSING';
+    const cy0 = (ix-20 < 250) ? VH-80 : 10;   // narrow screens: clock goes bottom-left so it doesn't cover the zoom box
+    ctx.fillStyle='rgba(2,4,10,.8)'; ctx.fillRect(10,cy0,250,50);
+    ctx.fillStyle='#dbe5f7'; ctx.font='bold 16px Consolas,monospace'; ctx.fillText('MISSION T+ '+fmtClock(simT), 20, cy0+21);
+    ctx.fillStyle= status==='OPEN' ? '#4dffa0' : '#8a9bbb'; ctx.font='13px Consolas,monospace'; ctx.fillText('WORMHOLE: '+status, 20, cy0+41);
+  }
+}
+
+function drawPaths(tf, simT, isInset){
+  // previous predictions (faint)
+  ctx.lineWidth=1; ctx.setLineDash([]);
+  history.forEach((h,i)=>{ if(h===lastSim) return; ctx.strokeStyle=`rgba(255,184,77,${0.10+0.05*i})`; pathTo(h.res.pts, Infinity, tf); ctx.stroke(); });
+  // current prediction
+  if(lastSim && !mcFlights){
+    ctx.strokeStyle='#ffb84d'; ctx.lineWidth=isInset?1.5:2; ctx.setLineDash([7,5]); pathTo(lastSim.res.pts, Infinity, tf); ctx.stroke(); ctx.setLineDash([]);
+    const p=lastSim.res.pts[lastSim.res.pts.length-1];
+    ctx.strokeStyle='#ffb84d'; ctx.lineWidth=2; const X=tf.X(p[0]), Y=tf.Y(p[1]);
+    ctx.beginPath(); ctx.moveTo(X-5,Y-5); ctx.lineTo(X+5,Y+5); ctx.moveTo(X+5,Y-5); ctx.lineTo(X-5,Y+5); ctx.stroke();
+  }
+  // real flight(s)
+  const flights = mcFlights ? mcFlights : (launchView ? [launchView] : []);
+  flights.forEach((f,i)=>{
+    const t = simT==null ? Infinity : simT;
+    const n = idxAt(f.res.pts, t)+1;
+    ctx.strokeStyle = f.color || '#3fe0ff'; ctx.lineWidth = isInset?1.5:2.2;
+    pathTo(f.res.pts, n, tf); const p = t===Infinity ? f.res.pts[f.res.pts.length-1] : interpAt(f.res.pts, Math.min(t, f.res.t));
+    ctx.lineTo(tf.X(p[0]), tf.Y(p[1])); ctx.stroke();
+    ctx.fillStyle = f.res.crashed && t>=f.res.t ? '#ff6070' : '#ffffff';
+    ctx.beginPath(); ctx.arc(tf.X(p[0]), tf.Y(p[1]), isInset?3:4.5, 0, 7); ctx.fill();
+    if(mcFlights && !isInset){ ctx.fillStyle=f.color; ctx.font='12px Consolas,monospace'; ctx.fillText(f.team, tf.X(p[0])+7, tf.Y(p[1])-6); }
+  });
+}
+
+/* --------------------------- student controls --------------------------- */
+function getMethod(){ const r=document.querySelector('input[name=method]:checked'); return r?r.value:null; }
+document.querySelectorAll('input[name=method]').forEach(r=>r.addEventListener('change', ()=>{ $('eqBox').textContent=METHODS[getMethod()].eq; updateBudget(); }));
+['T','dt'].forEach(id=>$(id).addEventListener('input', updateBudget));
+
+function costOf(Tmin, dt, method){ if(!(Tmin>0&&dt>0&&method)) return null; return Math.ceil(Tmin*60/dt - 1e-9)*METHODS[method].k; }
+function updateBudget(){
+  const c=costOf(parseNum($('T').value), parseNum($('dt').value), getMethod()); const m=$('meter'), bar=m.firstElementChild;
+  const B=CONFIG.budgetEvals;
+  if(c==null){ bar.style.width='0%'; m.className='meter';
+    $('budgetText').textContent=`Flight computer budget: ${B.toLocaleString()} gravity calculations (${(B*CONFIG.msPerEval/60000).toFixed(0)} min of computing).`; return; }
+  const f=c/B; bar.style.width=Math.min(100,f*100)+'%'; m.className='meter'+(f>1?' over':f>0.8?' warn':'');
+  $('budgetText').textContent=`This simulation needs ${c.toLocaleString()} gravity calculations: ${(f*100).toFixed(f<0.1?1:0)}% of the ${B.toLocaleString()} budget.`;
+}
+
+function readInputs(){
+  const errs=[]; const T=parseNum($('T').value), v0=parseNum($('v0').value), th=parseNum($('theta').value), dt=parseNum($('dt').value);
+  const mA=parseNum($('mA').value), mB=parseNum($('mB').value), method=getMethod();
+  if(!(T>0 && T<100000)) errs.push('Enter the wormhole opening time in minutes.');
+  if(!(v0>0)) errs.push('Enter a positive launch speed in m/s (e.g. 4.0e6).');
+  else if(v0>=2.998e8) errs.push('Nothing travels at or above the speed of light, Commander. Reduce v₀.');
+  if(!isFinite(th) || th<-180 || th>180) errs.push('Enter a launch angle between −180° and 180°.');
+  if(!(mA>=0) || !(mB>=0)) errs.push('Enter both star masses in kg (e.g. 2.0e33).');
+  if(!method) errs.push('Choose a numerical method.');
+  if(!(dt>0)) errs.push('Enter a positive time step Δt in seconds.');
+  return {errs, T, v0, th, dt, mA, mB, method};
+}
+
+function runSim(){
+  if(anim) return;
+  updateBudget();
+  const I=readInputs();
+  if(I.errs.length){ $('readout').innerHTML='<span class="bad">CHECK INPUTS</span><br>'+I.errs.join('<br>'); return; }
+  const cost=costOf(I.T, I.dt, I.method), B=CONFIG.budgetEvals;
+  if(cost>B){
+    const secs=cost*CONFIG.msPerEval/1000;
+    $('readout').innerHTML=`<span class="bad">⚠ FLIGHT COMPUTER OVERLOAD</span><br>
+      This simulation needs <b>${cost.toLocaleString()}</b> gravity calculations: ${(cost/B).toFixed(1)}× your budget of ${B.toLocaleString()}.
+      At ${CONFIG.msPerEval} ms each, the damaged flight computer would need <b>${fmtClock(secs)}</b> (h:m:s) to finish. Life support won't last that long.<br>
+      Use a larger time step or a more efficient method.`;
+    logRun({type:'SIM', I, cost, dist:null, result:'OVERLOAD'}); return;
+  }
+  const stars=[{label:'A',m:I.mA,x:SC.stars[0].x,y:SC.stars[0].y},{label:'B',m:I.mB,x:SC.stars[1].x,y:SC.stars[1].y}];
+  const res=integrate({stars, v0:I.v0, thetaDeg:I.th, T:I.T*60, dt:I.dt, method:I.method, maxPts:3000, crashStars:SC.stars});
+  lastSim={I, res}; history.push(lastSim); if(history.length>6) history.shift();
+  launchView=null;
+  let html=`<b>SIMULATION #${runs.length+1}</b> · ${METHODS[I.method].name} · Δt = ${sci(I.dt,3)} s · ${res.evals.toLocaleString()} gravity calculations<br>`;
+  let resultTxt;
+  if(res.blown){ html+=`<span class="bad">NUMERICAL BLOW-UP</span>: the simulation produced nonsense (the ship was flung to infinity). Your time step is far too large for this method.`; resultTxt='BLOW-UP'; }
+  else if(res.crashed){ html+=`<span class="bad">PREDICTED CRASH</span> into Star ${res.crashed.label} at T+ ${fmtClock(res.crashed.t)}.`; resultTxt='CRASH '+res.crashed.label; }
+  else {
+    const dx=res.x-CONFIG.wormhole[0], dy=res.y-CONFIG.wormhole[1];
+    const on=res.miss<=CONFIG.targetRadius;
+    html+=`At your planned opening time (T = ${sci(I.T,4)} min) the ship is <b>${sci(res.miss)} m</b> from the wormhole: `+
+      `${sci(Math.abs(dx))} m ${dx<0?'short of it (left)':'past it (right)'}, ${sci(Math.abs(dy))} m ${dy<0?'below':'above'} it.<br>`+
+      `Target zone: within ${sci(CONFIG.targetRadius)} m. ` + (on?'<span class="ok">ON TARGET (according to your simulation)</span>':'<span class="warn">NOT ON TARGET</span>');
+    resultTxt=on?'on target':'miss';
+  }
+  $('readout').innerHTML=html;
+  $('launchBtn').disabled=false;
+  logRun({type:'SIM', I, cost:res.evals, dist:(res.blown||res.crashed)?null:res.miss, result:resultTxt});
+  draw(); showMapOnPhone();
+}
+// On narrow screens (phones) the map sits below the controls, so bring it into view.
+function showMapOnPhone(){ if(window.innerWidth<1050) cv.scrollIntoView({behavior:'smooth', block:'start'}); }
+$('simBtn').addEventListener('click', runSim);
+document.querySelectorAll('#studentPanel input').forEach(el=>el.addEventListener('keydown', e=>{ if(e.key==='Enter') runSim(); }));
+
+function logRun(r){
+  runs.push(r); const I=r.I; const tr=document.createElement('tr'); if(r.type==='LAUNCH') tr.className='launchrow';
+  tr.innerHTML=`<td>${runs.length}</td><td class="l">${r.type}</td><td class="l">${r.type==='LAUNCH'?'real flight':METHODS[I.method].name}</td>
+    <td>${r.type==='LAUNCH'?'-':sci(I.dt,3)}</td><td>${r.type==='LAUNCH'?'-':r.cost.toLocaleString()}</td>
+    <td>${sci(I.v0,4)}</td><td>${sci(I.th,4)}</td><td>${sci(I.T,4)}</td><td>${r.dist==null?'-':sci(r.dist,3)}</td><td class="l">${r.result}</td>`;
+  $('logBody').prepend(tr);
+}
+
+/* --------------------------- in-page confirm dialog --------------------------- */
+// (Browser pop-ups like confirm() can be blocked or auto-answered, so the page uses its own.)
+function askConfirm(html, okLabel, onOk){
+  $('dlgText').innerHTML=html; $('dlgOk').textContent=okLabel;
+  const close=()=>{ $('dlg').classList.add('hidden'); $('dlgOk').onclick=null; $('dlgCancel').onclick=null; document.removeEventListener('keydown', onKey); };
+  const onKey=e=>{ if(e.key==='Escape') close(); };
+  $('dlgOk').onclick=()=>{ close(); onOk(); };
+  $('dlgCancel').onclick=close;
+  document.addEventListener('keydown', onKey);
+  $('dlg').classList.remove('hidden'); $('dlgOk').focus();
+}
+
+/* --------------------------- launch --------------------------- */
+function launch(){
+  if(!lastSim || anim) return;
+  const I=lastSim.I;
+  askConfirm(`LAUNCH with v₀ = <b>${sci(I.v0,4)} m/s</b> and θ = <b>${I.th}°</b>?<br><br>This is the real flight. Mission Control is watching.`,
+             'LAUNCH ▶', ()=>doLaunch(I));
+}
+function doLaunch(I){
+  launches++; $('hdrLaunches').textContent=launches;
+  const res=realFlight(SC, I.v0, I.th);
+  launchView={res, color:'#3fe0ff'};
+  $('simBtn').disabled=true; $('launchBtn').disabled=true;
+  $('readout').innerHTML='<span class="warn">LAUNCH IN PROGRESS…</span>';
+  showMapOnPhone();
+  animate(res.t, 9000, ()=>{ $('simBtn').disabled=false; $('launchBtn').disabled=false; showResult(I, res); });
+}
+$('launchBtn').addEventListener('click', launch);
+
+function animate(Tend, ms, done){
+  const t0=performance.now();
+  const step=now=>{ const p=Math.min(1,(now-t0)/ms); const e=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; draw(e*Tend);
+    if(p<1) anim=requestAnimationFrame(step); else { anim=null; done&&done(); } };
+  anim=requestAnimationFrame(step);
+}
+
+function showResult(I, res){
+  const R=CONFIG.targetRadius, Tt=trueOpenTime(SC), pred=lastSim.res;
+  const predOn = !pred.crashed && !pred.blown && pred.miss<=R;
+  const win = !res.crashed && res.miss<=R;
+  let html;
+  if(win){
+    html=`<div class="result win"><div class="big" style="color:var(--green)">✔ WORMHOLE TRANSIT SUCCESSFUL</div>
+      When the wormhole opened you were <b>${sci(res.miss,3)} m</b> from its centre (limit ${sci(R)} m).<br>
+      Crew of <b>${escapeHtml(team)}</b>: you're going home. Report your launch numbers to Mission Control.</div>`;
+  } else {
+    const why=[];
+    if(res.crashed) why.push(`Your ship crashed into <b>Star ${res.crashed.label}</b> at T+ ${fmtClock(res.crashed.t)}.`);
+    else why.push(`When the wormhole opened (T+ ${fmtClock(Tt)}) you were <b>${sci(res.miss,3)} m</b> from it (limit ${sci(R)} m).`);
+    if(Math.abs(I.T*60-Tt)>60) why.push(`Your planned opening time was off by <b>${Math.abs(I.T-Tt/60).toFixed(1)} minutes</b>. Check your time-dilation calculation.`);
+    const massOff = Math.abs(I.mA-SC.stars[0].m)>0.02*SC.stars[0].m || Math.abs(I.mB-SC.stars[1].m)>0.02*SC.stars[1].m;
+    if(massOff) why.push('Your gravity model used the wrong star masses, so your simulation was not describing reality.');
+    if(predOn && Math.abs(I.T*60-Tt)<=60 && !massOff)
+      why.push(`Your simulation predicted success, but the real flight missed. <b>Your numerical model was not accurate enough.</b> How could you have tested your simulation's accuracy before launching?`);
+    if(!predOn) why.push('Your own simulation did not put you on target before launch.');
+    html=`<div class="result lose"><div class="big" style="color:var(--red)">✘ MISSION FAILURE</div>${why.join('<br>')}
+      <br><span style="color:var(--dim)">Dashed amber = your simulation · solid cyan = the real flight.</span></div>`;
+  }
+  $('readout').innerHTML=html;
+  logRun({type:'LAUNCH', I, cost:0, dist:res.crashed?null:res.miss, result:win?'SUCCESS':(res.crashed?'CRASH':'FAILURE')});
+}
+function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* --------------------------- mission control --------------------------- */
+const mcKeyName=()=> 'epnav-mc-'+SC.codeHash;
+function mcLoad(){ try{ return JSON.parse(localStorage.getItem(mcKeyName())||'[]'); }catch(e){ return []; } }
+function mcSave(){ const rows=[...document.querySelectorAll('#mcRows .mcrow')].map(r=>({team:r.children[0].value, v0:r.children[1].value, th:r.children[2].value}));
+  try{ localStorage.setItem(mcKeyName(), JSON.stringify(rows)); }catch(e){} }
+function mcAddRow(d={team:'',v0:'',th:''}){
+  const r=document.createElement('div'); r.className='mcrow';
+  r.innerHTML=`<input placeholder="team" aria-label="team"><input placeholder="e.g. 3.6e6" aria-label="speed"><input placeholder="°" aria-label="angle"><button class="small" title="remove">✕</button>`;
+  r.children[0].value=d.team; r.children[1].value=d.v0; r.children[2].value=d.th;
+  r.querySelectorAll('input').forEach(i=>i.addEventListener('input', mcSave));
+  r.children[3].addEventListener('click', ()=>{ r.remove(); mcSave(); });
+  $('mcRows').appendChild(r);
+}
+let KEY=[];
+function setupMC(){
+  const Tt=trueOpenTime(SC);
+  $('mcKey').innerHTML=`Opening time (ship frame): <b>${(Tt/60).toFixed(2)} min</b><br>γ = ${(1/Math.sqrt(1-SC.vOverC**2)).toFixed(4)}, countdown ${SC.countdownMin} min<br>Computing answer key…`;
+  const rows=mcLoad(); if(rows.length) rows.forEach(mcAddRow); else { for(let i=0;i<3;i++) mcAddRow(); }
+  setTimeout(()=>{ KEY=solveKey(SC);
+    $('mcKey').innerHTML=`Opening time (ship frame): <b>${(Tt/60).toFixed(2)} min</b><br>γ = ${(1/Math.sqrt(1-SC.vOverC**2)).toFixed(4)}, countdown ${SC.countdownMin} min<br>`+
+      (KEY.length? 'Answer key: '+KEY.map(k=>`v₀ = ${k.v.toExponential(4)} m/s, θ = ${k.th.toFixed(3)}°`).join('<br>or ') : 'No answer key found.');
+  }, 50);
+  $('readout').innerHTML='Mission Control ready. Add each team\'s launch numbers, then LAUNCH ALL.';
+}
+$('mcAdd').addEventListener('click', ()=>{ mcAddRow(); mcSave(); });
+$('mcKeyRow').addEventListener('click', ()=>{ if(KEY[0]){ mcAddRow({team:'ANSWER KEY', v0:KEY[0].v.toExponential(4), th:KEY[0].th.toFixed(3)}); mcSave(); } });
+$('mcClear').addEventListener('click', ()=>askConfirm('Remove all team rows?', 'REMOVE', ()=>{ $('mcRows').innerHTML=''; mcSave(); mcFlights=null; draw(); }));
+$('mcLaunch').addEventListener('click', ()=>{
+  if(anim) return;
+  const rows=[...document.querySelectorAll('#mcRows .mcrow')].map(r=>({team:r.children[0].value.trim()||'?', v0:parseNum(r.children[1].value), th:parseNum(r.children[2].value)}))
+    .filter(r=>r.v0>0 && r.v0<2.998e8 && isFinite(r.th));
+  if(!rows.length){ $('readout').innerHTML='<span class="bad">No valid rows.</span> Each row needs a speed (m/s) and an angle (°).'; return; }
+  mcFlights=rows.map((r,i)=>({team:r.team, color:COLORS[i%COLORS.length], res:realFlight(SC, r.v0, r.th)}));
+  $('readout').innerHTML='<span class="warn">ALL SHIPS LAUNCHED…</span>';
+  animate(trueOpenTime(SC), 12000, ()=>{
+    const R=CONFIG.targetRadius;
+    const sorted=[...mcFlights].sort((a,b)=>(a.res.crashed?1e30:a.res.miss)-(b.res.crashed?1e30:b.res.miss));
+    let html='<b>MISSION RESULTS</b><table style="margin-top:6px"><tr><th>#</th><th class="l">Team</th><th>Distance when wormhole opened (m)</th><th class="l">Result</th></tr>';
+    sorted.forEach((f,i)=>{ const win=!f.res.crashed && f.res.miss<=R;
+      html+=`<tr><td>${i+1}</td><td class="l" style="color:${f.color}">${escapeHtml(f.team)}</td><td>${f.res.crashed?'-':sci(f.res.miss,3)}</td>
+        <td class="l">${win?'<span class="ok">RESCUED</span>':(f.res.crashed?'<span class="bad">CRASHED (Star '+f.res.crashed.label+')</span>':'<span class="bad">LOST IN SPACE</span>')}</td></tr>`; });
+    $('readout').innerHTML=html+'</table>';
+  });
+});
+</script>
+</body>
+</html>
