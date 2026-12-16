@@ -24,6 +24,7 @@
   input,select{font:inherit;background:#050a14;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px 8px;width:100%}
   @media (max-width:1050px){ input,select{font-size:16px} } /* 16px stops iPhones zooming in on tap */
   input:focus,select:focus{outline:2px solid var(--cyan);outline-offset:1px}
+  input[readonly]{background:transparent;border-style:dashed;color:var(--dim);cursor:default;outline:none}
   label{display:block;color:var(--dim);font-size:13px;margin:8px 0 3px}
   .unit{color:var(--dim);font-size:12px}
 
@@ -153,6 +154,7 @@
           <div><label for="mA">Star A mass <span class="unit">(kg)</span></label><input id="mA" class="num"></div>
           <div><label for="mB">Star B mass <span class="unit">(kg)</span></label><input id="mB" class="num"></div>
         </div>
+        <div class="unit" id="massNote" hidden>Fixed by the stellar survey: these masses can't be changed.</div>
       </div>
 
       <div class="sec methods">
@@ -480,8 +482,12 @@ function openConsole(){
     $('hdrTitle').textContent='MISSION CONTROL'; $('studentPanel').classList.add('hidden'); $('mcPanel').classList.remove('hidden');
     $('logWrap').classList.add('hidden'); $('hdrLaunchWrap').classList.add('hidden'); setupMC();
   } else {
-    if(SC.massesGiven){ $('mA').value=SC.stars[0].m.toExponential(1); $('mB').value=SC.stars[1].m.toExponential(1); }
-    restorePlan(); savePlan();
+    restorePlan();
+    // Star masses are fixed parameters of the problem: fill them in after restoring and lock the boxes.
+    const fixed=!!SC.massesGiven;
+    if(fixed){ $('mA').value=SC.stars[0].m.toExponential(1); $('mB').value=SC.stars[1].m.toExponential(1); }
+    ['mA','mB'].forEach(id=>{ $(id).readOnly=fixed; $(id).tabIndex=fixed?-1:0; }); $('massNote').hidden=!fixed;
+    savePlan();
     updateBudget(); refreshLaunchState();
   }
   resize();
